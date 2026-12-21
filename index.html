@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ماشین حساب</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<style>
+:root {
+  --bg: #eef2f6;
+  --card: #ffffff;
+  --text: #0e2a3f;
+  --soft: #6b7f90;
+  --key: #f1f5f9;
+  --key-hover: #e3eaf1;
+  --op: #dcebf7;
+  --op-text: #0b5c8f;
+  --accent: #0b6ea8;
+  --accent-text: #ffffff;
+  --danger: #c0392b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1722;
+    --card: #12263a;
+    --text: #eaf2f8;
+    --soft: #8fa6b8;
+    --key: #1a344b;
+    --key-hover: #234461;
+    --op: #1d4566;
+    --op-text: #9fd3f5;
+    --accent: #2d94d6;
+    --accent-text: #06202f;
+    --danger: #ff8a7a;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body {
+  font-family: "Vazirmatn", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.calc {
+  width: 100%;
+  max-width: 360px;
+  background: var(--card);
+  border-radius: 28px;
+  padding: 18px;
+  box-shadow: 0 16px 44px rgba(14, 42, 63, 0.16);
+  direction: ltr;
+}
+.screen { padding: 14px 10px 18px; text-align: right; min-height: 112px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; overflow: hidden; }
+.expr { color: var(--soft); font-size: 16px; min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.value { font-size: 44px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+button {
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  height: 62px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--key);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.12s, transform 0.08s;
+}
+button:hover { background: var(--key-hover); }
+button:active { transform: scale(0.95); }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.op { background: var(--op); color: var(--op-text); }
+button.op:hover { filter: brightness(0.96); }
+button.eq { background: var(--accent); color: var(--accent-text); }
+button.eq:hover { filter: brightness(1.08); }
+button.clr { color: var(--danger); }
+button.zero { grid-column: span 2; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+</style>
+</head>
+<body>
+
+<main class="calc" aria-label="ماشین حساب">
+  <div class="screen" aria-live="polite">
+    <div class="expr" id="expr"></div>
+    <div class="value" id="value">۰</div>
+  </div>
+  <div class="keys" id="keys">
+    <button class="clr" data-a="clear">C</button>
+    <button class="op" data-a="sign">±</button>
+    <button class="op" data-a="percent">٪</button>
+    <button class="op" data-a="op" data-v="/">÷</button>
+
+    <button data-a="num" data-v="7">۷</button>
+    <button data-a="num" data-v="8">۸</button>
+    <button data-a="num" data-v="9">۹</button>
+    <button class="op" data-a="op" data-v="*">×</button>
+
+    <button data-a="num" data-v="4">۴</button>
+    <button data-a="num" data-v="5">۵</button>
+    <button data-a="num" data-v="6">۶</button>
+    <button class="op" data-a="op" data-v="-">−</button>
+
+    <button data-a="num" data-v="1">۱</button>
+    <button data-a="num" data-v="2">۲</button>
+    <button data-a="num" data-v="3">۳</button>
+    <button class="op" data-a="op" data-v="+">+</button>
+
+    <button class="zero" data-a="num" data-v="0">۰</button>
+    <button data-a="dot" aria-label="ممیز">٫</button>
+    <button class="eq" data-a="eq">=</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const FA = "۰۱۲۳۴۵۶۷۸۹";
+  const SYM = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+  const $ = (id) => document.getElementById(id);
+
+  let cur = "0";        // عدد در حال تایپ (رشتهٔ انگلیسی)
+  let prev = null;      // عدد قبلی
+  let op = null;        // عملگر
+  let fresh = false;    // بعد از = یا انتخاب عملگر، تایپ بعدی عدد را عوض می‌کند
+
+  const toFa = (s) => String(s).replace(/\d/g, (d) => FA[d]);
+
+  function fmt(s) {
+    let neg = s.startsWith("-");
+    if (neg) s = s.slice(1);
+    let [i, d] = s.split(".");
+    i = i.replace(/\B(?=(\d{3})+(?!\d))/g, "٬");
+    let out = toFa(i);
+    if (d !== undefined) out += "٫" + toFa(d);
+    return (neg ? "-" : "") + out;
+  }
+
+  function clean(n) {
+    if (!isFinite(n)) return "خطا";
+    const r = parseFloat(n.toPrecision(12));
+    let s = String(r);
+    if (s.includes("e")) s = r.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 10 });
+    return s;
+  }
+
+  function calc(a, b, o) {
+    a = parseFloat(a); b = parseFloat(b);
+    if (o === "+") return a + b;
+    if (o === "-") return a - b;
+    if (o === "*") return a * b;
+    if (o === "/") return b === 0 ? NaN : a / b;
+    return b;
+  }
+
+  function show() {
+    const v = $("value");
+    v.textContent = cur === "خطا" ? "خطا" : fmt(cur);
+    const len = v.textContent.length;
+    v.style.fontSize = len > 14 ? "26px" : len > 10 ? "34px" : "44px";
+    $("expr").textContent = prev !== null && op ? fmt(prev) + " " + SYM[op] : "";
+  }
+
+  function num(d) {
+    if (cur === "خطا") cur = "0";
+    if (fresh) { cur = "0"; fresh = false; }
+    if (cur.replace(/[-.]/g, "").length >= 15) return;
+    cur = cur === "0" ? d : cur === "-0" ? "-" + d : cur + d;
+  }
+
+  function dot() {
+    if (cur === "خطا") cur = "0";
+    if (fresh) { cur = "0"; fresh = false; }
+    if (!cur.includes(".")) cur += ".";
+  }
+
+  function setOp(o) {
+    if (cur === "خطا") return;
+    if (op && !fresh) {
+      cur = clean(calc(prev, cur, op));
+      if (cur === "خطا") { prev = null; op = null; return; }
+    }
+    prev = cur; op = o; fresh = true;
+  }
+
+  function eq() {
+    if (!op || cur === "خطا") return;
+    cur = clean(calc(prev, cur, op));
+    prev = null; op = null; fresh = true;
+  }
+
+  function sign() {
+    if (cur === "خطا" || cur === "0") return;
+    cur = cur.startsWith("-") ? cur.slice(1) : "-" + cur;
+  }
+
+  function percent() {
+    if (cur === "خطا") return;
+    cur = clean(parseFloat(cur) / 100);
+    fresh = false;
+  }
+
+  function back() {
+    if (fresh || cur === "خطا") { cur = "0"; fresh = false; return; }
+    cur = cur.length > 1 && !(cur.length === 2 && cur.startsWith("-")) ? cur.slice(0, -1) : "0";
+  }
+
+  function clear() { cur = "0"; prev = null; op = null; fresh = false; }
+
+  function act(a, v) {
+    if (a === "num") num(v);
+    else if (a === "dot") dot();
+    else if (a === "op") setOp(v);
+    else if (a === "eq") eq();
+    else if (a === "sign") sign();
+    else if (a === "percent") percent();
+    else if (a === "clear") clear();
+    else if (a === "back") back();
+    show();
+  }
+
+  $("keys").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) act(b.dataset.a, b.dataset.v);
+  });
+
+  // صفحه‌کلید: اعداد انگلیسی و فارسی
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    let k = e.key;
+    const fi = FA.indexOf(k);
+    if (fi > -1) k = String(fi);
+    if (/^[0-9]$/.test(k)) act("num", k);
+    else if (k === "." || k === "," || k === "٫") act("dot");
+    else if ("+-*/".includes(k)) act("op", k);
+    else if (k === "Enter" || k === "=") { e.preventDefault(); act("eq"); }
+    else if (k === "Backspace") act("back");
+    else if (k === "Escape" || k === "Delete") act("clear");
+    else if (k === "%") act("percent");
+  });
+
+  show();
+})();
+</script>
+</body>
+</html>
